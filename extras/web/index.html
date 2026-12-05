@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vision AI | AmelTech Teachable Machine</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&display=block">
+<!-- Official Teachable Machine versions (pinned so the model always loads) -->
+<script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script defer src="script.js"></script>
+</head>
+<body>
+<div class="app-container">
+
+  <header>
+    <div class="logo">
+      <span class="material-symbols-outlined icon">graphic_eq</span>
+      <h1>Vision AI <span class="badge-pro">ESP32-CAM</span></h1>
+    </div>
+    <button id="settings-btn" class="icon-btn" title="Settings">
+      <span class="material-symbols-outlined">settings</span>
+    </button>
+  </header>
+
+  <div class="status-row">
+    <span id="conn-dot" class="dot"></span>
+    <span id="conn-text">Connecting to camera…</span>
+    <span id="model-text" class="model-text">Model: not loaded</span>
+  </div>
+
+  <div id="settings-panel" class="settings-panel hidden">
+    <div class="settings-content">
+      <h3><span class="material-symbols-outlined">tune</span> Configuration</h3>
+
+      <div class="input-group row-group">
+        <label for="auto-audio-toggle">
+          <span class="material-symbols-outlined icon-small">volume_up</span> Auto-Play Audio (English)
+        </label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="auto-audio-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="input-group">
+        <label for="tm-url-input">Teachable Machine URL</label>
+        <input type="text" id="tm-url-input" placeholder="https://teachablemachine.withgoogle.com/models/..." autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+
+      <button id="save-settings-btn" class="primary-btn small full-width">Save Settings</button>
+      <p id="settings-status" class="status-msg"></p>
+    </div>
+  </div>
+
+  <main>
+    <button id="capture-btn" class="primary-btn full-width">
+      <span class="material-symbols-outlined">photo_camera</span>
+      <span id="capture-label">Capture &amp; Analyze</span>
+    </button>
+
+    <div class="upload-section" id="drop-zone">
+      <input type="file" id="file-input" accept="image/*" hidden>
+      <div class="upload-content">
+        <span class="material-symbols-outlined upload-icon">add_a_photo</span>
+        <p>Or click / drop an image</p>
+      </div>
+    </div>
+
+    <div id="preview-container" class="preview-container hidden">
+      <div class="image-wrapper">
+        <img id="image-preview" src="" alt="Image being analyzed">
+        <button id="remove-img-btn" class="icon-btn remove-btn" title="Remove image">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+        <div id="badge-container" class="badge-container"></div>
+      </div>
+      <button id="detect-btn" class="primary-btn secondary full-width">
+        <span class="material-symbols-outlined">search</span> Analyze Image
+      </button>
+    </div>
+
+    <div id="result-container" class="result-container hidden">
+      <div class="result-header">
+        <h2 id="result-title">Classification Result</h2>
+        <span id="loading-spinner" class="spinner hidden"></span>
+        <div id="audio-controls" class="audio-controls hidden">
+          <button id="stop-btn" class="icon-btn small-btn" title="Stop">
+            <span class="material-symbols-outlined">stop</span>
+          </button>
+          <button id="play-btn" class="icon-btn small-btn active-audio" title="Play">
+            <span class="material-symbols-outlined">volume_up</span>
+          </button>
+        </div>
+      </div>
+      <div id="result-content" class="result-body"></div>
+    </div>
+  </main>
+
+  <footer>
+    Made by Amel Shaju ·
+    <a href="https://youtube.com/@ameltechlabs" target="_blank" rel="noopener">AmelTech Lab's</a> ·
+    <a href="https://www.linkedin.com/in/amel-shaju-346231329" target="_blank" rel="noopener">LinkedIn</a>
+  </footer>
+</div>
+</body>
+</html>
