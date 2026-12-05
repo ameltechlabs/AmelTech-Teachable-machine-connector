@@ -116,7 +116,7 @@ Upload (hold **IO0 → GND** while uploading, then remove it and press **RST**),
 ```
 ============================================================
   AmelTech Teachable Machine Connector  (AI Thinker ESP32-CAM)
-  Web app   : http://192.168.1.50
+  Web app   : http://172.163.1.43
   Also at   : http://ameltech-cam.local
   Model URL : https://teachablemachine.withgoogle.com/models/XXXXXXXXX/
   Serial    : type 'image' to capture + analyze, 'help' for more
