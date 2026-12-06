@@ -1,7 +1,7 @@
 /*
   AmelTech Teachable Machine Connector - Custom settings + result callback
 
-  Shows how to tune the camera / WiFi and how to act on a result,
+  Shows how to tune the camera, accuracy and WiFi, and how to act on a result,
   for example switching the on-board white LED (GPIO 4) when "Bottle" is seen.
 */
 #include <AmelTechTMConnector.h>
@@ -12,27 +12,39 @@ const char *TM_MODEL_URL = "https://teachablemachine.withgoogle.com/models/XXXXX
 
 AmelTechTMConnector tm;
 
-// Called from loop() each time the website sends a classification result.
+// Called from loop() each time a classification result arrives.
 void onResult(const String &label, float confidence) {
+  if (tm.lastUncertain()) {                      // below the "uncertain" threshold
+    Serial.printf("Sketch: not sure (best guess %s, %.1f%%)\n", label.c_str(), confidence);
+    digitalWrite(4, LOW);
+    return;
+  }
   Serial.printf("Sketch got: %s (%.1f%%)\n", label.c_str(), confidence);
-  bool hit = label.equalsIgnoreCase("Bottle") && confidence > 80.0f;
-  digitalWrite(4, hit ? HIGH : LOW);
+  digitalWrite(4, label.equalsIgnoreCase("Bottle") ? HIGH : LOW);
 }
 
 void setup() {
   Serial.begin(115200);
   delay(300);
 
-  // ---- optional tuning (all have good defaults) ----
-  tm.config.frameSize = FRAMESIZE_VGA;     // FRAMESIZE_QVGA (cooler) ... FRAMESIZE_SVGA (sharper)
-  tm.config.jpegQuality = 12;              // 10 = best quality, higher = smaller/faster
-  tm.config.xclkMHz = 10;                  // 20 = faster camera, a little warmer
-  tm.config.flashOnCapture = false;        // true = white LED lights during the photo only
-  tm.config.vFlip = false;                 // flip if your image is upside down
+  // ---- classification (defaults; the website / Serial Monitor can still override them) ----
+  tm.config.accuracyMode = AMELTM_BALANCED;  // AMELTM_FAST (1 photo) | BALANCED (1-3) | ACCURATE (1-5)
+  tm.config.minConfidence = 60;              // answers below 60 % are reported as "uncertain"
+
+  // ---- camera (all have good defaults) ----
+  tm.config.frameSize = FRAMESIZE_VGA;       // FRAMESIZE_QVGA (cooler) ... FRAMESIZE_SVGA (sharper)
+  tm.config.jpegQuality = 12;                // 10 = best quality, higher = smaller/faster
+  tm.config.xclkMHz = 10;                    // 20 = faster camera, a little warmer
+  tm.config.cameraSleepSec = 60;             // camera powers down after 60 s idle (0 = never)
+  tm.config.flashOnCapture = false;          // true = white LED lights during the photo only
+  tm.config.brightness = 0;                  // -2 .. 2  (also contrast, saturation, aeLevel)
+  tm.config.vFlip = false;                   // flip if your image is upside down
   tm.config.hMirror = false;
-  tm.config.cpuMHz = 160;                  // 80 = coolest, 240 = fastest
-  tm.config.txPower = WIFI_POWER_15dBm;    // WIFI_POWER_19_5dBm for long range
-  // tm.config.disableBrownout = true;     // only if the board resets because of weak power
+
+  // ---- power / WiFi ----
+  tm.config.cpuMHz = 160;                    // 80 = coolest, 240 = fastest
+  tm.config.txPower = WIFI_POWER_15dBm;      // WIFI_POWER_19_5dBm for long range
+  // tm.config.disableBrownout = true;       // only if the board resets because of weak power
 
   // Optional fixed IP (otherwise DHCP picks one):
   // tm.setStaticIP(IPAddress(192,168,1,60), IPAddress(192,168,1,1), IPAddress(255,255,255,0));
