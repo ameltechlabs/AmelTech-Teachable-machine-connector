@@ -1,8 +1,8 @@
 # AmelTech Teachable Machine Connector
 
-**AI Thinker ESP32-CAM ⟷ Google Teachable Machine (image models)**
+**AI Thinker ESP32-CAM ⟷ Google Teachable Machine (image models)**  ·  version 1.1.0
 
-Plug in your ESP32-CAM, open its IP address in a browser, and classify what the camera sees with your own Teachable Machine model. Start a scan from the **website button** or by typing **`image`** in the **Arduino Serial Monitor**. The result appears on **both**.
+Open your ESP32-CAM's IP address in a browser and classify what the camera sees with your own Teachable Machine model. Start a scan from the **website button** or by typing **`image`** in the **Arduino Serial Monitor**. The result appears on **both**.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -16,15 +16,18 @@ Plug in your ESP32-CAM, open its IP address in a browser, and classify what the 
 4. [Train your model](#4-train-your-model)
 5. [Quick start (5 minutes)](#5-quick-start-5-minutes)
 6. [Using it](#6-using-it)
-7. [Change the Teachable Machine URL](#7-change-the-teachable-machine-url)
-8. [Settings reference](#8-settings-reference)
-9. [Speed, low heat and stable connection](#9-speed-low-heat-and-stable-connection)
-10. [Edit the website](#10-edit-the-website)
-11. [HTTP endpoints](#11-http-endpoints)
-12. [Troubleshooting](#12-troubleshooting)
-13. [Publish on GitHub](#13-publish-on-github)
-14. [About the author](#14-about-the-author)
-15. [License](#15-license)
+7. [How accuracy is improved](#7-how-accuracy-is-improved)
+8. [Settings: sketch, website and Serial Monitor](#8-settings-sketch-website-and-serial-monitor)
+9. [Configuration reference](#9-configuration-reference)
+10. [Speed, low heat and stable connection](#10-speed-low-heat-and-stable-connection)
+11. [Security and wireless upload (OTA)](#11-security-and-wireless-upload-ota)
+12. [Project structure](#12-project-structure)
+13. [Edit the website](#13-edit-the-website)
+14. [HTTP endpoints](#14-http-endpoints)
+15. [Troubleshooting](#15-troubleshooting)
+16. [Publish on GitHub](#16-publish-on-github)
+17. [About the author](#17-about-the-author)
+18. [License](#18-license)
 
 ---
 
@@ -33,19 +36,20 @@ Plug in your ESP32-CAM, open its IP address in a browser, and classify what the 
 The ESP32 is too small to run a Teachable Machine (TensorFlow.js) model itself, so the work is split:
 
 ```
- Serial Monitor: "image"  ─┐
+ Serial Monitor: "image"  ─┐   (or the website button / auto-scan)
                            ▼
-┌──────────────┐  1. photo (JPEG)   ┌─────────────────────────┐
-│ ESP32-CAM    │ ─────────────────► │ Browser (phone / PC)    │
-│  • camera    │                    │  • Teachable Machine    │
-│  • web server│ ◄───────────────── │    model runs here      │
-│  • Serial    │  2. result text    │  • shows the result     │
-└──────────────┘                    └─────────────────────────┘
-       │ prints the result in the Serial Monitor
+┌──────────────┐  1. photo(s) (JPEG) ┌─────────────────────────┐
+│ ESP32-CAM    │ ──────────────────► │ Browser (phone / PC)    │
+│  • camera    │                     │  • Teachable Machine    │
+│  • web server│ ◄────────────────── │    model runs here      │
+│  • Serial    │  2. result text     │  • averages the photos  │
+└──────────────┘                     │  • shows the result     │
+       │ prints the result           └─────────────────────────┘
+       ▼ in the Serial Monitor
 ```
 
-* The ESP32-CAM serves the website (`index.html`, `style.css`, `script.js`) from its own local IP, for example `http://192.168.1.50`.
-* The browser fetches a fresh photo from the camera, runs your model on it, shows the result, and **sends the result back** so it is also printed in the Serial Monitor.
+* The ESP32-CAM serves the website from its own local IP, for example `http://192.168.1.50`.
+* The browser fetches fresh photos from the camera, runs your model on them, shows the result and **sends it back**, so it is also printed in the Serial Monitor.
 * The ESP32-CAM does **not** need internet. The **phone/PC does**, to download your model and the Teachable Machine scripts.
 
 ## 2. What you need
@@ -53,8 +57,8 @@ The ESP32 is too small to run a Teachable Machine (TensorFlow.js) model itself, 
 * AI Thinker ESP32-CAM (OV2640, with PSRAM)
 * A good **5 V / 2 A** power supply (weak USB power is the #1 cause of resets)
 * A USB-to-serial programmer, or an ESP32-CAM-MB base board
-* Arduino IDE 2.x with the **esp32 board package by Espressif** (version 2.0.x or 3.x)
-* A 2.4 GHz WiFi network. The ESP32 does not support 5 GHz.
+* Arduino IDE 2.x with the **esp32 board package by Espressif** (2.0.x or 3.x)
+* A 2.4 GHz WiFi network (the ESP32 does not support 5 GHz)
 * A Teachable Machine **image** model
 
 **Arduino IDE board settings**
@@ -63,26 +67,24 @@ The ESP32 is too small to run a Teachable Machine (TensorFlow.js) model itself, 
 |---|---|
 | Board | **AI Thinker ESP32-CAM** |
 | PSRAM | Enabled |
-| Partition Scheme | Default (use *Huge APP* if you ever see a "sketch too big" error) |
+| Partition Scheme | Default (needed for OTA). Use *Huge APP* only if you see "sketch too big" and do not use OTA |
 | Upload speed | 115200 |
-| Serial Monitor | **115200 baud** |
+| Serial Monitor | **115200 baud**, line ending *Newline* |
 
 ## 3. Install the library
 
-**From the ZIP (recommended)**
-
 1. Arduino IDE → **Sketch → Include Library → Add .ZIP Library…**
 2. Pick `AmelTech_Teachable_Machine_Connector.zip`.
-3. **File → Examples → AmelTech Teachable Machine Connector → BasicTeachableMachine**.
+3. **File → Examples → AmelTech Teachable Machine Connector** and open an example.
 
-No other libraries are needed. Everything used (camera, web server, WiFi, mDNS) ships with the ESP32 board package.
+No other libraries are needed. Everything used (camera, web server, WiFi, mDNS, OTA) ships with the ESP32 board package.
 
 ## 4. Train your model
 
 1. Open <https://teachablemachine.withgoogle.com/> → **Image Project → Standard image model**.
-2. Add your classes and take or upload sample images. **For best accuracy, train with photos taken by the ESP32-CAM itself** (same lighting, distance and angle you will use later).
-3. Click **Train Model**.
-4. Click **Export Model → Tensorflow.js → Upload my model** and copy the **Shareable link**. It looks like:
+2. Add your classes and samples. **Train with photos taken by the ESP32-CAM itself.** Use the website's **Save photo** button to collect them, in the same lighting, distance and angle you will use later.
+3. Add a **Background / Nothing** class (an empty scene). This is the single biggest accuracy improvement for real-world use.
+4. Click **Train Model**, then **Export Model → Tensorflow.js → Upload my model** and copy the **Shareable link**:
    `https://teachablemachine.withgoogle.com/models/AbCdEfGhI/`
 
 ## 5. Quick start (5 minutes)
@@ -111,15 +113,16 @@ void loop() {
 }
 ```
 
-Upload (hold **IO0 → GND** while uploading, then remove it and press **RST**), open the Serial Monitor at **115200 baud**, and you will see:
+Upload (hold **IO0 → GND** while uploading, then remove it and press **RST**), open the Serial Monitor at **115200 baud**:
 
 ```
 ============================================================
   AmelTech Teachable Machine Connector  (AI Thinker ESP32-CAM)
-  Web app   : http://172.163.1.43
+  Web app   : http://192.168.1.50
   Also at   : http://ameltech-cam.local
   Model URL : https://teachablemachine.withgoogle.com/models/XXXXXXXXX/
-  Serial    : type 'image' to capture + analyze, 'help' for more
+  Accuracy  : BALANCED (1-3 photos) | uncertain below 60%
+  Serial    : type 'image' to scan, 'help' for all commands
 ============================================================
 ```
 
@@ -127,16 +130,19 @@ Open that `http://…` address on a phone or PC **connected to the same WiFi**.
 
 ## 6. Using it
 
-**From the website:** tap **Capture & Analyze**. The camera takes a photo, your model classifies it, and the result is shown with confidence bars. You can also upload an image to test.
+**From the website:** tap **Capture & Analyze**. You get the best match, a confidence bar per class, how many photos were used and how long it took. Other buttons: **Analyze again**, **Save photo**, and an upload box to test with any image. The page also keeps a **Recent scans** list.
 
-**From the Serial Monitor:** type `image` and press Enter (set the line ending to *Newline* or *Both NL & CR*). The website must be open in a browser. It picks up the request within about 1.5 seconds, takes the photo, and runs the model. If no browser is open when you type `image`, open the website within 30 seconds and it runs automatically.
+**From the Serial Monitor:** type `image` and press Enter. The website must be open in a browser; it picks the request up within about 1.5 s. If no browser is open, open the website within 30 s and the scan runs automatically.
+
+**Automatically:** set *Auto-scan* (website ⚙) or type `auto 10` to scan every 10 seconds while the website is open.
 
 Both ways print the result in the Serial Monitor:
 
 ```
-[AmelTech TM] Photo captured 640x480, 31245 bytes, 238 ms
+[AmelTech TM] Photo 640x480, 31245 bytes, 262 ms
 [AmelTech TM] -------- RESULT --------
   Best match: Cat (97.3%)
+  Photos    : 2 (agreeing 2/2) in 1180 ms
   All classes:
     - Cat: 97.3%
     - Dog: 2.1%
@@ -144,118 +150,187 @@ Both ways print the result in the Serial Monitor:
 [AmelTech TM] ------------------------
 ```
 
+A low-confidence answer is clearly marked: `Best guess: Cat (48.2%)  <-- UNCERTAIN (below 60%)`.
+
 **Serial commands**
 
 | Command | What it does |
 |---|---|
-| `image` (or `capture`, `scan`) | Take a photo and classify it |
+| `image` (or `capture`, `scan`) | Scan now |
 | `ip` | Show the web app address |
-| `url` | Show the current Teachable Machine URL |
-| `url <link>` | Set a new Teachable Machine URL (saved in flash) |
-| `url reset` | Go back to the URL written in the sketch |
-| `status` | WiFi signal, memory, CPU speed, uptime |
+| `url` / `url <link>` / `url reset` | Show / set / reset the Teachable Machine URL |
+| `mode fast\|balanced\|accurate` | How many photos are averaged |
+| `conf <0-100>` | Answers below this % are reported as UNCERTAIN |
+| `auto <seconds>` / `auto off` | Scan automatically every N seconds (2 to 3600) |
+| `history` | Last 10 results |
+| `config` | Show all settings |
+| `status` | WiFi, camera, memory, uptime |
+| `reset` | All settings back to the sketch defaults |
 | `reboot` | Restart the ESP32-CAM |
 | `help` | List commands |
 
-**Auto-play audio:** the website can speak the result. Enable it in the ⚙ settings. Browsers only allow speech after you have tapped the page once.
+**Auto-play audio:** enable it in the website ⚙. Browsers only allow speech after you have tapped the page once.
 
-## 7. Change the Teachable Machine URL
+## 7. How accuracy is improved
 
-There are three ways, and **the one you used last wins**:
+Accuracy mostly comes from **your training images**, but the library removes everything that can make a good model look bad:
 
-1. **In the sketch:** `tm.setModelURL("https://teachablemachine.withgoogle.com/models/XXXX/");` When you edit this line and upload again, the new sketch URL replaces any older saved one.
-2. **On the website:** ⚙ → *Teachable Machine URL* → **Save Settings**. It is stored in the ESP32-CAM's flash and survives reboots. Leave the box empty and save to go back to the sketch URL.
-3. **In the Serial Monitor:** `url https://teachablemachine.withgoogle.com/models/XXXX/`
+| Problem | What the library does |
+|---|---|
+| One noisy photo gives a wrong answer | **Adaptive multi-photo scan.** *Balanced* takes up to 3 photos and *Accurate* up to 5, averages the probabilities and **stops early** as soon as the averaged confidence reaches 90 % / 95 %. A clear object still costs just one photo. |
+| Model unsure but still shows a name | **Uncertain flag** below a threshold (default 60 %) on the website, in the Serial Monitor and with `tm.lastUncertain()`. |
+| Picture stretched before the model sees it | The model receives each photo at its **real pixel size**, never the CSS-resized preview. |
+| Old frame from before the camera idled | Only **fresh** frames are used; stale ones are discarded. |
+| Dark or green first photo after power-up | After wake-up the camera is **warmed up** so auto-exposure and white balance settle (`coldStartFrames`). |
+| Object cut off at the edges | The model analyses the **centre square** of the picture. The website draws it as a dashed square on the photo, so keep your object inside it. |
+| Slow first scan | The model is **preloaded and warmed up** when the page opens. |
+| Library version mismatch | The page uses the official TensorFlow.js **1.3.1** and Teachable Machine **0.8** versions instead of `@latest`. |
 
-You can paste the link with or without the trailing `/`, or even the full `…/model.json` link. It is cleaned up automatically.
+Tips: train in the same light and distance you will use, add a Background class, avoid very dark scenes (or set `flashOnCapture = true`), and keep the camera steady.
 
-## 8. Settings reference
+## 8. Settings: sketch, website and Serial Monitor
+
+Four settings can be changed at runtime: **Teachable Machine URL, accuracy mode, uncertain threshold, auto-scan**.
+
+* The **sketch** provides the defaults (`tm.setModelURL(...)`, `tm.config.accuracyMode = ...`).
+* The **website** (⚙ → Save Settings) and the **Serial Monitor** can override them. Overrides are saved in flash and survive reboots.
+* If you **edit a default in the sketch and upload again, the sketch wins** and old overrides are cleared.
+* **Reset to sketch defaults** (website) or `reset` (Serial) removes all overrides.
+
+You can paste the model link with or without the trailing `/`, or even the full `…/model.json` link. It is cleaned up automatically.
+
+## 9. Configuration reference
 
 Set these **before** `tm.begin()`, for example `tm.config.frameSize = FRAMESIZE_SVGA;`
 
+**Classification**
+
 | Setting | Default | Meaning |
 |---|---|---|
-| `frameSize` | `FRAMESIZE_VGA` | Photo size. `FRAMESIZE_QVGA` = coolest, `FRAMESIZE_SVGA` = sharpest |
-| `jpegQuality` | `12` | 10 = best quality … 63 = smallest file |
+| `accuracyMode` | `AMELTM_BALANCED` | `AMELTM_FAST` (1 photo), `AMELTM_BALANCED` (1 to 3), `AMELTM_ACCURATE` (1 to 5) |
+| `minConfidence` | `60` | Below this % the result is "uncertain" |
+| `autoScanSec` | `0` | `0` = off, otherwise scan every 2 to 3600 s |
+
+**Camera**
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `frameSize` | `FRAMESIZE_VGA` | `FRAMESIZE_QVGA` = coolest, `FRAMESIZE_SVGA` = sharpest |
+| `jpegQuality` | `12` | 10 = best quality … 63 = smallest |
 | `xclkMHz` | `10` | Camera clock. 20 = faster frames but warmer |
-| `flashOnCapture` | `false` | White LED (GPIO 4) lights only during the photo |
-| `hMirror` / `vFlip` | `false` | Mirror or flip the image |
-| `cpuMHz` | `160` | 80 = coolest, 240 = fastest |
-| `txPower` | `WIFI_POWER_15dBm` | WiFi power. Use `WIFI_POWER_19_5dBm` for long range |
-| `httpPort` | `80` | Web server port |
-| `hostname` | `"ameltech-cam"` | Name for `http://ameltech-cam.local` |
+| `cameraSleepSec` | `60` | Camera powers down after this idle time (`0` = never). The next scan wakes it in about 1 s |
+| `coldStartFrames` | `5` | Frames discarded after power-up |
 | `minCaptureGapMs` | `250` | Minimum time between two photos |
-| `disableBrownout` | `false` | Turn on only if the board resets from weak power |
+| `flashOnCapture` | `false` | White LED (GPIO 4) lights only during the photo |
+| `hMirror` / `vFlip` | `false` | Mirror / flip the image |
+| `brightness`, `contrast`, `saturation`, `aeLevel` | `0` | −2 … 2 |
 
-**Other functions:** `tm.setStaticIP(ip, gateway, subnet)`, `tm.onResult(callback)`, `tm.requestImage()`, `tm.localURL()`, `tm.modelURL()`, `tm.lastLabel()`, `tm.lastConfidence()`, `tm.isConnected()`. See the **CustomSettings** example.
+**Network and power**
 
-## 9. Speed, low heat and stable connection
+| Setting | Default | Meaning |
+|---|---|---|
+| `cpuMHz` | `160` | 80 = coolest, 240 = fastest |
+| `txPower` | `WIFI_POWER_15dBm` | Use `WIFI_POWER_19_5dBm` for long range |
+| `httpPort` | `80` | Web server port |
+| `hostname` | `"ameltech-cam"` | For `http://ameltech-cam.local` and the OTA port name |
+| `webUser` / `webPassword` | `"admin"` / `""` | Web login. Empty password = no login |
+| `enableOTA` / `otaPassword` | `false` / `""` | Wireless sketch upload |
+| `disableBrownout` | `false` | Only if the board resets from weak power |
 
-What the library does to keep the ESP32-CAM cool, fast and connected:
+**Functions:** `begin()`, `loop()`, `setModelURL()`, `setStaticIP()`, `onResult(cb)`, `requestImage()`, `setAccuracyMode()`, `setMinConfidence()`, `setAutoScan()`, `localURL()`, `modelURL()`, `lastLabel()`, `lastConfidence()`, `lastUncertain()`, `isConnected()`. See the **CustomSettings** example.
+
+## 10. Speed, low heat and stable connection
 
 | Goal | How |
 |---|---|
-| **Low heat** | No video streaming. A photo is taken only when needed and the camera idles in between. CPU at 160 MHz, camera clock at 10 MHz, WiFi modem sleep and reduced TX power. `loop()` yields the CPU. The flash LED is off by default. |
-| **Fast response** | The website is stored **gzip-compressed** (about 7.6 KB in total) and cached by the browser. The model is **pre-loaded** in the background when the page opens. A photo is a single small JPEG request. |
-| **No lag** | The page asks the camera only a tiny status message every 1.5 s (4 s if the tab is hidden), backing off automatically if the connection drops. |
-| **No overlapping connections** | The ESP-IDF web server handles one request at a time, so two browsers can never fight over the camera. It allows only 4 sockets and automatically drops stale connections. Timeouts of 5 s stop a stuck client from blocking others. |
-| **Fresh, accurate photos** | Old frames are always discarded and an extra frame is skipped after idle, so auto-exposure and white balance have settled. You never classify a stale picture. |
-| **Long-run stability** | WiFi auto-reconnect with a watchdog, camera auto re-initialisation, and a restart only after 5 minutes without WiFi. |
-| **Matching AI libraries** | The website pins the official TensorFlow.js **1.3.1** + Teachable Machine **0.8** versions instead of `@latest`, which can break the model loader. |
+| **Low heat** | No video streaming: photos are taken only when needed. With a single frame buffer the camera pipeline idles between photos, and **the camera powers down after 60 s without a scan**. CPU 160 MHz, camera clock 10 MHz, WiFi modem sleep, reduced TX power, and `loop()` yields the CPU. The flash LED is off by default. |
+| **Fast response** | The website is **gzip-compressed (about 10.8 KB in total)** and cached with **ETag**, so the browser re-checks with a tiny 304 reply. The model is preloaded and warmed up. Easy scans need only one photo. |
+| **No lag** | The page asks the camera a ~150-byte status message every 1.5 s (4 s when the tab is hidden) and backs off automatically if the connection drops. Every request has a timeout. |
+| **No overlapping connections** | The web server handles **one request at a time**, so two browsers can never fight over the camera. It allows only 4 sockets and drops stale connections. A mutex guards the camera. Auto-scan counts from the end of the last scan, so scans never pile up. |
+| **Long-run stability** | WiFi connects to the strongest access point, auto-reconnects, and restarts the board only after 5 minutes without WiFi. The camera re-initialises itself if it stops answering. |
 
-**Tips**
+Notes:
 
-* Use a proper **5 V / 2 A** supply and a short, thick USB cable.
-* Add a small **heatsink** on the ESP32 module if your case is closed.
-* Give the camera light. A dark scene lowers accuracy, and `flashOnCapture = true` can help.
-* Accuracy mostly depends on **your training images**. Train with ESP32-CAM photos.
+* The first scan after the camera has slept takes about 1 to 2 s longer (power-up and warm-up). Type `image` and it wakes while the browser is notified. Set `cameraSleepSec = 0` to keep it always on.
+* Use a proper **5 V / 2 A** supply and a short, thick USB cable. Add a small **heatsink** on the ESP32 module if your case is closed.
+* Auto-scan every 5 s or more is recommended. Faster scans keep the camera and WiFi busy and therefore warmer.
 
-> No board can promise it will *never* get warm. The ESP32 is always a little warm when WiFi is on. These settings keep it as cool as the hardware allows.
+> No board can promise it will *never* get warm. The ESP32 is always a little warm with WiFi on. These settings keep it as cool as the hardware allows.
 
-## 10. Edit the website
+## 11. Security and wireless upload (OTA)
 
-The website source is in `extras/web/` (`index.html`, `style.css`, `script.js`). After editing, rebuild the version stored in the library:
+**Web login:** set `tm.config.webPassword = "your-password";` and the website, photos and API ask for a login (user `admin`, change with `webUser`). Use it if other people share your WiFi. HTTP Basic login is sent unencrypted on your local network, so do not reuse an important password.
+
+**OTA:** set `tm.config.enableOTA = true;` and `tm.config.otaPassword = "...";`. After the first USB upload, choose **Tools → Port → "ameltech-cam at …"** and upload without cables. This needs a partition scheme with OTA space (the default has it). See the **SecureAutoScan** example.
+
+## 12. Project structure
+
+```
+AmelTech_Teachable_Machine_Connector/
+├─ library.properties        Arduino library metadata
+├─ keywords.txt  LICENSE  README.md  CHANGELOG.md
+├─ src/
+│  ├─ AmelTechTMConnector.h   public API (include this)
+│  ├─ AmelTechTMConnector.cpp WiFi, OTA, results, history
+│  ├─ AmelTMWeb.cpp           HTTP server, login, endpoints
+│  ├─ AmelTMSerial.cpp        Serial Monitor commands
+│  ├─ AmelTMCamera.h/.cpp     power, warm-up, fresh frames, idle sleep
+│  ├─ AmelTMSettings.h/.cpp   URL / mode / threshold / auto-scan in flash
+│  ├─ AmelTMConfig.h          every setting and default
+│  ├─ AmelTMUtil.h            small pure helpers
+│  └─ AmelTechTMWebUI.h       the web app (generated)
+├─ examples/                  BasicTeachableMachine, CustomSettings, SecureAutoScan
+└─ extras/
+   ├─ web/                    index.html, style.css, script.js, build_webui.py
+   └─ tests/                  web_scan_test.js
+```
+
+## 13. Edit the website
+
+The website source is in `extras/web/`. After editing, rebuild the version stored in the library:
 
 ```bash
 cd extras/web
 python3 build_webui.py
 ```
 
-This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again to apply.
+This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again to apply. To check the scan logic after changing `script.js`, run `node extras/tests/web_scan_test.js extras/web/script.js` (Node 18 or newer).
 
-## 11. HTTP endpoints
+## 14. HTTP endpoints
 
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/` | GET | The web app |
-| `/capture` | GET | Fresh JPEG photo |
-| `/api/state` | GET | Status JSON (`run`, `url`, `rssi`, `heap`, `v`) |
-| `/api/config` | POST | `url=<teachable machine link>` (empty = reset to sketch URL) |
+| `/capture` | GET | One fresh JPEG (use it anywhere: `<img src="http://IP/capture">`) |
+| `/api/state` | GET | Status JSON: `run`, `url`, `mode`, `minc`, `auto`, `cam`, `rssi`, `heap`, `v` |
+| `/api/config` | POST | `url=`, `mode=0..2`, `minc=0..100`, `auto=0\|2..3600`, or `reset=1` |
 | `/api/result` | POST | Classification result sent by the web app |
 
-## 12. Troubleshooting
+## 15. Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `camera init failed` / random resets | Use a better 5 V / 2 A supply, check the camera ribbon, and make sure PSRAM is enabled. Try `tm.config.disableBrownout = true;` last. |
-| Cannot connect to WiFi | Use a **2.4 GHz** network, check the name and password (case-sensitive). |
-| Page does not open | The phone/PC must be on the **same WiFi**. Disable "AP/client isolation" in the router. Use the `http://` address shown in the Serial Monitor. Some browsers add `https://` automatically; type `http://` yourself. |
+| Cannot connect to WiFi | Use a **2.4 GHz** network and check the name and password (case-sensitive). |
+| Page does not open | The phone/PC must be on the **same WiFi**. Disable "AP/client isolation" in the router. Type `http://` yourself, because some browsers add `https://`. |
 | "Teachable Machine library did not load" | The phone/PC needs internet access. The ESP32 only serves the page. |
-| "Could not load model" | Check the URL. The model must be uploaded (*Upload my model*), shared, and be an **Image** project. |
-| Typing `image` does nothing | Open the website first. Set the Serial Monitor line ending to *Newline*. Check that baud is 115200. |
-| Audio does not play on a serial request | Tap the page once. Browsers block speech until you interact with the page. |
+| "Could not load the model" | Check the URL. The model must be uploaded (*Upload my model*), shared, and be an **Image** project. |
+| Typing `image` does nothing | Open the website first. Set the Serial Monitor line ending to *Newline*. Baud must be 115200. |
+| Result often "uncertain" | Retrain with ESP32-CAM photos and a Background class, add light, or lower `conf`. |
+| First scan after a pause is slow | The camera was asleep. Set `cameraSleepSec = 0` to keep it awake. |
+| Audio does not play on a serial request | Tap the page once. Browsers block speech until you interact with it. |
 | Image upside down | `tm.config.vFlip = true;` and/or `tm.config.hMirror = true;` |
-| Green or dark first photo | Raise the light level, or set `tm.config.xclkMHz = 20;` |
-| Result looks wrong | Retrain with photos taken by the ESP32-CAM, in the same lighting and angle. |
+| Login box keeps returning | Wrong password. It is the `webPassword` in your sketch (max 64 characters). |
+| OTA port not listed | Enable `enableOTA`, keep the PC on the same network, and restart the Arduino IDE. |
 
-## 13. Publish on GitHub
+## 16. Publish on GitHub
 
 1. Create a new GitHub repository, for example `AmelTech-Teachable-Machine-Connector`.
 2. Upload **the contents** of this folder (so `library.properties` is in the repository root).
 3. Edit `url=` in `library.properties` to point to your repository.
-4. Create a **Release** (tag `v1.0.0`) or use **Code → Download ZIP**. The ZIP installs with *Add .ZIP Library*.
+4. Create a **Release** (tag `v1.1.0`) or use **Code → Download ZIP**. The ZIP installs with *Add .ZIP Library*.
 
-## 14. About the author
+## 17. About the author
 
 **Amel Shaju**: electronics, ESP32 and AI projects.
 
@@ -264,7 +339,7 @@ This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again
 
 If this library helped you, please ⭐ star the repository and subscribe on YouTube.
 
-## 15. License
+## 18. License
 
 Released under the **MIT License**. See [LICENSE](LICENSE). © 2026 Amel Shaju (AmelTech Lab's).
 
