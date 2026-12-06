@@ -174,6 +174,20 @@ input:checked + .slider:before { transform: translateX(20px); }
 .history li span:last-child { color: var(--text-muted); white-space: nowrap; }
 .history li.unc span:first-child { color: #f59e0b; }
 
+.wifi-box { margin: 0 0 16px; border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; background: rgba(255,255,255,0.02); }
+.wifi-box summary { cursor: pointer; padding: 12px 0; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 8px; list-style: none; }
+.wifi-box summary::-webkit-details-marker { display: none; }
+.wifi-box[open] summary { border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.wifi-box[open] { padding-bottom: 12px; }
+.wifi-line { font-size: 0.85rem; margin-bottom: 4px; overflow-wrap: anywhere; }
+.hint.left { text-align: left; margin-bottom: 10px; }
+.wifi-saved { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.wifi-saved li { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.85rem; padding: 6px 10px; background: rgba(255,255,255,0.04); border-radius: 8px; }
+.wifi-saved li span { overflow-wrap: anywhere; }
+.wifi-saved button { background: none; border: 1px solid var(--border); color: var(--text-muted); border-radius: 6px; padding: 3px 8px; font-size: 0.75rem; cursor: pointer; }
+.wifi-saved button:hover { color: var(--error); border-color: var(--error); }
+.wifi-box .btn-row { margin-top: 2px; }
+
 footer { text-align: center; font-size: 0.75rem; color: var(--text-muted); }
 footer a { color: var(--primary); text-decoration: none; }
 footer a:hover { text-decoration: underline; }

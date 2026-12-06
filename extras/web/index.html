@@ -77,6 +77,27 @@
         </div>
       </div>
 
+      <details id="wifi-details" class="wifi-box">
+        <summary><span class="material-symbols-outlined icon-small">wifi</span> WiFi connection</summary>
+        <p id="wifi-line" class="wifi-line">Loading…</p>
+        <p id="wifi-stats" class="hint left"></p>
+        <ul id="wifi-saved" class="wifi-saved"></ul>
+        <div class="input-group">
+          <label for="wifi-ssid">Add a network</label>
+          <input type="text" id="wifi-ssid" list="wifi-scan-list" placeholder="Network name (SSID)" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <datalist id="wifi-scan-list"></datalist>
+        </div>
+        <div class="input-group">
+          <input type="password" id="wifi-pass" placeholder="Password (8+ characters, empty = open network)" autocomplete="off">
+        </div>
+        <div class="btn-row">
+          <button id="wifi-scan-btn" class="primary-btn secondary" type="button">Scan</button>
+          <button id="wifi-add-btn" class="primary-btn secondary" type="button">Save network</button>
+        </div>
+        <button id="wifi-reconnect-btn" class="link-btn" type="button">Reconnect now</button>
+        <p id="wifi-msg" class="status-msg"></p>
+      </details>
+
       <button id="save-settings-btn" class="primary-btn small full-width">Save Settings</button>
       <button id="reset-settings-btn" class="link-btn" type="button">Reset to sketch defaults</button>
       <p id="settings-status" class="status-msg"></p>

@@ -15,10 +15,13 @@ const ui = {
   detectBtn: $('detect-btn'), savePhotoBtn: $('save-photo-btn'),
   resultContainer: $('result-container'), resultContent: $('result-content'), loadingSpinner: $('loading-spinner'),
   audioControls: $('audio-controls'), playBtn: $('play-btn'), stopBtn: $('stop-btn'),
-  historyContainer: $('history-container'), historyList: $('history-list')
+  historyContainer: $('history-container'), historyList: $('history-list'),
+  wifiDetails: $('wifi-details'), wifiLine: $('wifi-line'), wifiStats: $('wifi-stats'), wifiSaved: $('wifi-saved'),
+  wifiSsid: $('wifi-ssid'), wifiPass: $('wifi-pass'), wifiScanList: $('wifi-scan-list'),
+  wifiScanBtn: $('wifi-scan-btn'), wifiAddBtn: $('wifi-add-btn'), wifiReconnectBtn: $('wifi-reconnect-btn'), wifiMsg: $('wifi-msg')
 };
 
-const POLL_MS = 1500;          // how often the page asks the ESP32 "was 'image' typed / is auto-scan due?"
+const POLL_MS = 1000;          // how often the page asks the ESP32 "was 'image' typed / is auto-scan due?"
 const POLL_HIDDEN_MS = 4000;   // slower when the tab is in the background
 
 // Adaptive multi-photo scan: take up to `max` photos, average the probabilities, and stop
@@ -172,7 +175,7 @@ function ensureModel() {
 
 // ---------- Poll the ESP32 (Serial "image" command, auto-scan timer, settings changes) ----------
 async function pollState() {
-  const st = await (await api('/api/state', {}, 4000)).json();
+  const st = await (await api('/api/state' + (document.hidden ? '?h=1' : ''), {}, 4000)).json();
   cfg = { mode: st.mode, minc: st.minc, auto: st.auto };
   setConn(true, st);
   syncSettingsUI(st);
@@ -192,6 +195,79 @@ async function pollLoop() {
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { clearTimeout(pollTimer); pollLoop(); }
+});
+
+
+// ---------- WiFi panel (status, saved networks, scan, add / forget) ----------
+let wifiInterval = null, wifiScanTimer = null;
+function wifiSay(text, color) { ui.wifiMsg.textContent = text; ui.wifiMsg.style.color = color || ''; }
+function fmtDur(sec) {
+  if (sec < 60) return sec + ' s';
+  if (sec < 3600) return Math.floor(sec / 60) + ' min';
+  return Math.floor(sec / 3600) + ' h ' + Math.floor((sec % 3600) / 60) + ' min';
+}
+
+function renderWifi(j) {
+  ui.wifiLine.textContent = j.con
+    ? 'Connected to "' + j.ssid + '" · ' + j.rssi + ' dBm · channel ' + j.ch + ' · ' + j.ip
+    : (j.ap ? 'Not connected · setup hotspot "' + j.apssid + '" is on (http://' + j.apip + ')' : 'Not connected · retrying…');
+  let st = 'Joined ' + j.conn + '×, dropped ' + j.drops + '×';
+  if (j.drops) st += ' (last: ' + j.reason + ')';
+  if (j.con) st += ' · online ' + fmtDur(j.up) + ' · joined in ' + j.ttc + ' ms' + (j.fast ? ' (fast)' : '');
+  ui.wifiStats.textContent = st;
+
+  ui.wifiSaved.textContent = '';
+  j.saved.forEach((name) => {
+    const li = el('li');
+    li.appendChild(el('span', '', name));
+    const b = el('button', '', 'Forget');
+    b.type = 'button';
+    b.addEventListener('click', () => wifiAction('forget=' + encodeURIComponent(name), 'Forgotten.'));
+    li.appendChild(b);
+    ui.wifiSaved.appendChild(li);
+  });
+
+  ui.wifiScanList.textContent = '';
+  (j.scan || []).forEach((n) => {
+    const o = el('option');
+    o.value = n.s;
+    o.label = n.r + ' dBm' + (n.o ? ' · open' : '');
+    ui.wifiScanList.appendChild(o);
+  });
+  clearTimeout(wifiScanTimer);
+  if (j.scanning) wifiScanTimer = setTimeout(wifiLoad, 1200);
+}
+
+async function wifiLoad() {
+  try { renderWifi(await (await api('/api/wifi', {}, 4000)).json()); }
+  catch (e) { ui.wifiLine.textContent = 'Camera not reachable right now.'; }
+}
+
+async function wifiAction(body, okText) {
+  try {
+    const j = await (await api('/api/wifi', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body
+    }, 6000)).json();
+    if (!j.ok) throw new Error(j.err || 'Failed');
+    if (okText) wifiSay(okText, 'var(--success)');
+    await wifiLoad();
+    return true;
+  } catch (e) { wifiSay(e.message, 'var(--error)'); return false; }
+}
+
+ui.wifiDetails.addEventListener('toggle', () => {
+  clearInterval(wifiInterval);
+  clearTimeout(wifiScanTimer);
+  if (ui.wifiDetails.open) { wifiLoad(); wifiInterval = setInterval(wifiLoad, 4000); }
+});
+ui.wifiScanBtn.addEventListener('click', async () => { wifiSay('Scanning…', ''); if (await wifiAction('scan=1', 'Pick a network from the list.')) wifiLoad(); });
+ui.wifiReconnectBtn.addEventListener('click', () => wifiAction('connect=1', 'Reconnecting…'));
+ui.wifiAddBtn.addEventListener('click', async () => {
+  const ssid = ui.wifiSsid.value.trim();
+  if (!ssid) { wifiSay('Type or pick a network name first.', 'var(--error)'); return; }
+  const ok = await wifiAction(new URLSearchParams({ add: '1', ssid, pass: ui.wifiPass.value }).toString(),
+    'Saved. If it is not the network you are on, the camera uses it when it is the strongest or the current one drops.');
+  if (ok) { ui.wifiPass.value = ''; ui.wifiSsid.value = ''; }
 });
 
 // ---------- Busy / loading state ----------
@@ -273,11 +349,13 @@ async function runScan(kind, file) {
     // first photo and the model load run at the same time
     const [firstBlob, model] = await Promise.all([camera ? fetchFrame() : Promise.resolve(file), ensureModel()]);
 
-    let blob = firstBlob, sum = null, names = null, frames = 0;
+    let blob = firstBlob, sum = null, names = null, frames = 0, nextP = null;
     const votes = {};
     for (let i = 0; i < plan.max; i++) {
       try {
-        if (i > 0) { setLabel('Photo ' + (i + 1) + ' of ' + plan.max + '…'); blob = await fetchFrame(); }
+        if (i > 0) { setLabel('Photo ' + (i + 1) + ' of ' + plan.max + '…'); blob = await nextP; }
+        // Pipelining: the NEXT photo is already travelling from the camera while this one is analysed.
+        if (camera && i + 1 < plan.max) { nextP = fetchFrame(); nextP.catch(() => {}); }
         const f = await loadImage(blob);
         showFrame(f, camera ? 'ESP32-CAM' : 'Upload');
         setLabel('Analyzing…');
