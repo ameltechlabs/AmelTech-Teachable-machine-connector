@@ -1,6 +1,6 @@
 # AmelTech Teachable Machine Connector
 
-**AI Thinker ESP32-CAM ⟷ Google Teachable Machine (image models)**  ·  version 1.1.0
+**AI Thinker ESP32-CAM ⟷ Google Teachable Machine (image models)**  ·  version 1.2.0
 
 Open your ESP32-CAM's IP address in a browser and classify what the camera sees with your own Teachable Machine model. Start a scan from the **website button** or by typing **`image`** in the **Arduino Serial Monitor**. The result appears on **both**.
 
@@ -19,7 +19,7 @@ Open your ESP32-CAM's IP address in a browser and classify what the camera sees 
 7. [How accuracy is improved](#7-how-accuracy-is-improved)
 8. [Settings: sketch, website and Serial Monitor](#8-settings-sketch-website-and-serial-monitor)
 9. [Configuration reference](#9-configuration-reference)
-10. [Speed, low heat and stable connection](#10-speed-low-heat-and-stable-connection)
+10. [WiFi continuity, fast response and low heat](#10-wifi-continuity-fast-response-and-low-heat)
 11. [Security and wireless upload (OTA)](#11-security-and-wireless-upload-ota)
 12. [Project structure](#12-project-structure)
 13. [Edit the website](#13-edit-the-website)
@@ -121,6 +121,7 @@ Upload (hold **IO0 → GND** while uploading, then remove it and press **RST**),
   Web app   : http://192.168.1.50
   Also at   : http://ameltech-cam.local
   Model URL : https://teachablemachine.withgoogle.com/models/XXXXXXXXX/
+  WiFi      : "MyNetwork"  -52 dBm  channel 6  joined in 640 ms (fast connect)
   Accuracy  : BALANCED (1-3 photos) | uncertain below 60%
   Serial    : type 'image' to scan, 'help' for all commands
 ============================================================
@@ -132,7 +133,7 @@ Open that `http://…` address on a phone or PC **connected to the same WiFi**.
 
 **From the website:** tap **Capture & Analyze**. You get the best match, a confidence bar per class, how many photos were used and how long it took. Other buttons: **Analyze again**, **Save photo**, and an upload box to test with any image. The page also keeps a **Recent scans** list.
 
-**From the Serial Monitor:** type `image` and press Enter. The website must be open in a browser; it picks the request up within about 1.5 s. If no browser is open, open the website within 30 s and the scan runs automatically.
+**From the Serial Monitor:** type `image` and press Enter. The website must be open in a browser; it picks the request up within about 1 s. If no browser is open, open the website within 30 s and the scan runs automatically.
 
 **Automatically:** set *Auto-scan* (website ⚙) or type `auto 10` to scan every 10 seconds while the website is open.
 
@@ -165,6 +166,10 @@ A low-confidence answer is clearly marked: `Best guess: Cat (48.2%)  <-- UNCERTA
 | `history` | Last 10 results |
 | `config` | Show all settings |
 | `status` | WiFi, camera, memory, uptime |
+| `wifi` | WiFi details: signal, drops and their reasons, known networks |
+| `wifi scan` | List nearby networks |
+| `wifi add <name>\|<password>` | Save a network (the strongest known one is used) |
+| `wifi forget <name>` / `wifi forgetall` / `wifi reconnect` | Manage saved networks / reconnect now |
 | `reset` | All settings back to the sketch defaults |
 | `reboot` | Restart the ESP32-CAM |
 | `help` | List commands |
@@ -217,13 +222,25 @@ Set these **before** `tm.begin()`, for example `tm.config.frameSize = FRAMESIZE_
 |---|---|---|
 | `frameSize` | `FRAMESIZE_VGA` | `FRAMESIZE_QVGA` = coolest, `FRAMESIZE_SVGA` = sharpest |
 | `jpegQuality` | `12` | 10 = best quality … 63 = smallest |
-| `xclkMHz` | `10` | Camera clock. 20 = faster frames but warmer |
+| `xclkMHz` | `20` | Camera clock. 20 = fast frames (the camera sleeps when idle). 10 = a little cooler |
 | `cameraSleepSec` | `60` | Camera powers down after this idle time (`0` = never). The next scan wakes it in about 1 s |
 | `coldStartFrames` | `5` | Frames discarded after power-up |
-| `minCaptureGapMs` | `250` | Minimum time between two photos |
+| `minCaptureGapMs` | `100` | Minimum time between two photos |
 | `flashOnCapture` | `false` | White LED (GPIO 4) lights only during the photo |
 | `hMirror` / `vFlip` | `false` | Mirror / flip the image |
 | `brightness`, `contrast`, `saturation`, `aeLevel` | `0` | −2 … 2 |
+
+**WiFi continuity**
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `wifiKeepAliveSec` | `20` | A tiny packet to the router keeps the link in its tables (0 = off) |
+| `wifiRoaming` / `wifiRoamRSSI` | `true` / `-75` | Hop to a stronger access point of the same network when the signal is weaker than this (dBm) |
+| `wifiAdaptiveTx` | `true` | More TX power only while the signal is weak |
+| `wifiLowLatency` | `true` | Radio stays awake while the web app is open, modem-sleeps when idle |
+| `wifiRestartAfterSec` | `600` | Last resort: reboot after this long offline (0 = never) |
+| `apFallbackSec` | `0` | `0` = off. Otherwise open a **setup hotspot** after this many seconds offline |
+| `apSSID` / `apPassword` | `""` / `""` | Hotspot name (empty = `AmelTech-CAM-XXXX`) and password (**8 to 63 characters, required**) |
 
 **Network and power**
 
@@ -237,23 +254,56 @@ Set these **before** `tm.begin()`, for example `tm.config.frameSize = FRAMESIZE_
 | `enableOTA` / `otaPassword` | `false` / `""` | Wireless sketch upload |
 | `disableBrownout` | `false` | Only if the board resets from weak power |
 
-**Functions:** `begin()`, `loop()`, `setModelURL()`, `setStaticIP()`, `onResult(cb)`, `requestImage()`, `setAccuracyMode()`, `setMinConfidence()`, `setAutoScan()`, `localURL()`, `modelURL()`, `lastLabel()`, `lastConfidence()`, `lastUncertain()`, `isConnected()`. See the **CustomSettings** example.
+**Functions:** `begin(ssid, pass)`, `begin()`, `loop()`, `addWiFi()`, `setModelURL()`, `setStaticIP()`, `onResult(cb)`, `requestImage()`, `setAccuracyMode()`, `setMinConfidence()`, `setAutoScan()`, `localURL()`, `modelURL()`, `lastLabel()`, `lastConfidence()`, `lastUncertain()`, `isConnected()`. See the **CustomSettings** and **WiFiRoamingHotspot** examples.
 
-## 10. Speed, low heat and stable connection
+## 10. WiFi continuity, fast response and low heat
 
-| Goal | How |
+### 10.1 WiFi that stays connected
+
+The WiFi code is a separate, **non-blocking state machine** (`AmelTMWiFi`). It reacts to WiFi events instead of polling, knows *why* a connection dropped, and never stops the Serial commands or the web server while reconnecting.
+
+| Situation | What happens |
 |---|---|
-| **Low heat** | No video streaming: photos are taken only when needed. With a single frame buffer the camera pipeline idles between photos, and **the camera powers down after 60 s without a scan**. CPU 160 MHz, camera clock 10 MHz, WiFi modem sleep, reduced TX power, and `loop()` yields the CPU. The flash LED is off by default. |
-| **Fast response** | The website is **gzip-compressed (about 10.8 KB in total)** and cached with **ETag**, so the browser re-checks with a tiny 304 reply. The model is preloaded and warmed up. Easy scans need only one photo. |
-| **No lag** | The page asks the camera a ~150-byte status message every 1.5 s (4 s when the tab is hidden) and backs off automatically if the connection drops. Every request has a timeout. |
-| **No overlapping connections** | The web server handles **one request at a time**, so two browsers can never fight over the camera. It allows only 4 sockets and drops stale connections. A mutex guards the camera. Auto-scan counts from the end of the last scan, so scans never pile up. |
-| **Long-run stability** | WiFi connects to the strongest access point, auto-reconnects, and restarts the board only after 5 minutes without WiFi. The camera re-initialises itself if it stops answering. |
+| **Boot** | WiFi starts connecting **at once** while the camera powers up, so both finish together. |
+| **Fast connect** | The camera remembers the access point (name, BSSID, channel) in flash and joins it **directly without scanning**, usually in well under a second. If that access point is gone it falls back to a normal scan. |
+| **Several networks** | Up to 4 networks in the sketch (`tm.addWiFi()`) plus up to 4 saved from the website. The camera scans and joins the **strongest known one**. |
+| **Connection drops** | The same access point is re-joined **immediately**. If that fails, the retry waits 2, 4, 8, 16, then 30 s. On the 4th, 8th... failure the WiFi radio is reset. |
+| **Wrong password** | Recognised from the error code. Retries are slowed to 15 s or more (routers can lock you out) and the Serial Monitor tells you to check the password. |
+| **Silent link death** | A tiny keep-alive packet to the router every 20 s keeps the router's client tables fresh while the radio sleeps. |
+| **Weak signal** | TX power is raised automatically only while the signal is weak. With a mesh or repeaters the camera **roams** to a stronger access point of the same network (only if it is clearly better, so it never ping-pongs). |
+| **Offline for a long time** | Optional **setup hotspot** (below). Last resort: the board reboots after `wifiRestartAfterSec`. |
+| **Everything is visible** | The website's WiFi panel and the `wifi` Serial command show signal, channel, join time, number of drops and the reason of the last drop, for example `beacon timeout (signal lost)`. |
 
-Notes:
+**Fixed IP = fastest connect.** DHCP takes 1 to 3 s on many routers. `tm.setStaticIP(...)` removes that wait. Use an address outside your router's DHCP range.
 
-* The first scan after the camera has slept takes about 1 to 2 s longer (power-up and warm-up). Type `image` and it wakes while the browser is notified. Set `cameraSleepSec = 0` to keep it always on.
-* Use a proper **5 V / 2 A** supply and a short, thick USB cable. Add a small **heatsink** on the ESP32 module if your case is closed.
-* Auto-scan every 5 s or more is recommended. Faster scans keep the camera and WiFi busy and therefore warmer.
+### 10.2 Change WiFi without re-flashing
+
+* **Website:** ⚙ → *WiFi connection* → **Scan**, pick or type a network, enter the password, **Save network**. Saved networks survive reboots and can be forgotten again.
+* **Serial Monitor:** `wifi scan`, `wifi add MyNetwork|my-password`, `wifi forget MyNetwork`.
+* **Setup hotspot** (opt-in): set `tm.config.apFallbackSec = 120;` and `tm.config.apPassword = "setup-1234";`. If no known network works for 2 minutes, the camera opens the WiFi **AmelTech-CAM-XXXX**. Join it with your phone, open `http://192.168.4.1`, open the WiFi panel and add your network. The hotspot closes by itself once the camera is back online and nobody is using it. While a phone is connected to the hotspot, the camera never interrupts it with reconnect attempts. Without a password of 8+ characters the hotspot is **not** started (no open camera hotspot).
+* Your phone has no internet on the hotspot, so the website's AI scripts and icon font cannot load there. That is fine: the WiFi panel still works. After saving, reconnect your phone to your normal WiFi and open the camera's new address (shown in the Serial Monitor) or `http://ameltech-cam.local`.
+
+Passwords are stored in the ESP32's flash and are never sent back to the browser.
+
+### 10.3 Fast response
+
+| What | How |
+|---|---|
+| **No hidden 200 ms stalls** | The web server sockets use **TCP_NODELAY**, so small replies leave at once instead of waiting for Nagle and delayed-ACK. Dead browsers free their socket within about 25 s (TCP keep-alive). |
+| **Radio awake while you work** | A sleeping WiFi radio adds roughly 100 ms to every request. While the web app is **visible**, the radio stays awake; a few seconds after you close it (or the tab goes to the background) it goes back to modem sleep. |
+| **Fast photos** | The camera clock is 20 MHz. In a burst of photos the next frame is already waiting (single-buffer driver), so photos 2 and 3 return almost immediately. Stale frames are dropped only after a pause. |
+| **Pipelined scan** | While photo 1 is analysed, photo 2 is already travelling from the camera. Easy scans still stop after one photo. |
+| **Quick commands** | The website checks the camera every 1 s (4 s in a background tab, which also stays out of the way of the radio). Results and Serial commands are handled within about 5 ms. |
+| **Small page** | The website is **gzip-compressed (about 12 KB in total)**, cached with **ETag** (tiny 304 replies), and the model is preloaded and warmed up. |
+| **Parallel boot** | WiFi connects while the camera initialises. |
+
+### 10.4 Low heat and stable connections
+
+* No video streaming: photos are taken only when needed. The camera pipeline idles between photos, and **the camera powers down after 60 s without a scan** (`cameraSleepSec`). The first scan after that takes about 1 to 2 s longer.
+* CPU 160 MHz, reduced TX power (raised only for weak signals), `loop()` yields the CPU, flash LED off by default.
+* The radio is awake only while the web app is in use. With the page open all day it stays awake, which is warmer. Close the page when you do not need it, or set `wifiLowLatency = false` to always allow modem sleep (about 100 ms slower responses).
+* The web server handles **one request at a time**, so two browsers can never fight over the camera. It allows 4 sockets, drops stale connections, and a mutex guards the camera. Auto-scan counts from the end of the last scan, so scans never pile up.
+* Use a proper **5 V / 2 A** supply and a short, thick USB cable. Add a small **heatsink** on the ESP32 module if your case is closed. Auto-scan every 5 s or more is recommended.
 
 > No board can promise it will *never* get warm. The ESP32 is always a little warm with WiFi on. These settings keep it as cool as the hardware allows.
 
@@ -274,15 +324,16 @@ AmelTech_Teachable_Machine_Connector/
 │  ├─ AmelTechTMConnector.cpp WiFi, OTA, results, history
 │  ├─ AmelTMWeb.cpp           HTTP server, login, endpoints
 │  ├─ AmelTMSerial.cpp        Serial Monitor commands
+│  ├─ AmelTMWiFi.h/.cpp       WiFi manager: fast connect, many networks, recovery, roaming, hotspot
 │  ├─ AmelTMCamera.h/.cpp     power, warm-up, fresh frames, idle sleep
 │  ├─ AmelTMSettings.h/.cpp   URL / mode / threshold / auto-scan in flash
 │  ├─ AmelTMConfig.h          every setting and default
 │  ├─ AmelTMUtil.h            small pure helpers
 │  └─ AmelTechTMWebUI.h       the web app (generated)
-├─ examples/                  BasicTeachableMachine, CustomSettings, SecureAutoScan
+├─ examples/                  BasicTeachableMachine, CustomSettings, SecureAutoScan, WiFiRoamingHotspot
 └─ extras/
    ├─ web/                    index.html, style.css, script.js, build_webui.py
-   └─ tests/                  web_scan_test.js
+   └─ tests/                  run_tests.sh + host tests (no hardware needed)
 ```
 
 ## 13. Edit the website
@@ -294,7 +345,7 @@ cd extras/web
 python3 build_webui.py
 ```
 
-This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again to apply. To check the scan logic after changing `script.js`, run `node extras/tests/web_scan_test.js extras/web/script.js` (Node 18 or newer).
+This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again to apply. To check everything after a change, run `sh extras/tests/run_tests.sh` on a PC (needs `g++` and Node 18+). It compiles all modules against a stub ESP32 API and runs the helper, settings, **WiFi state-machine** (simulated radio, clock and access points) and **web scan** tests. No ESP32 is needed.
 
 ## 14. HTTP endpoints
 
@@ -305,13 +356,18 @@ This gzips the three files into `src/AmelTechTMWebUI.h`. Upload the sketch again
 | `/api/state` | GET | Status JSON: `run`, `url`, `mode`, `minc`, `auto`, `cam`, `rssi`, `heap`, `v` |
 | `/api/config` | POST | `url=`, `mode=0..2`, `minc=0..100`, `auto=0\|2..3600`, or `reset=1` |
 | `/api/result` | POST | Classification result sent by the web app |
+| `/api/wifi` | GET | WiFi status, statistics, saved networks (names only), last scan |
+| `/api/wifi` | POST | `scan=1`, `add=1&ssid=..&pass=..`, `forget=<name>`, `forgetall=1`, `connect=1` |
 
 ## 15. Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `camera init failed` / random resets | Use a better 5 V / 2 A supply, check the camera ribbon, and make sure PSRAM is enabled. Try `tm.config.disableBrownout = true;` last. |
-| Cannot connect to WiFi | Use a **2.4 GHz** network and check the name and password (case-sensitive). |
+| Cannot connect to WiFi | Use a **2.4 GHz** network and check the name and password (case-sensitive). Type `wifi` in the Serial Monitor: it shows the reason (for example *wrong password?* or *network not found*). |
+| Camera drops off the WiFi now and then | Check the signal with `wifi` (better than about -75 dBm). Add a second network or move closer. Keep `wifiKeepAliveSec` on. A fixed IP (`setStaticIP`) helps too. |
+| New place, no WiFi, no cable | Enable the setup hotspot (`apFallbackSec`, `apPassword`), join it with a phone, open `http://192.168.4.1` and add the network. |
+| Responses feel slow | Keep `wifiLowLatency = true` and the web app visible. A weak signal is the usual cause. Check `wifi`. |
 | Page does not open | The phone/PC must be on the **same WiFi**. Disable "AP/client isolation" in the router. Type `http://` yourself, because some browsers add `https://`. |
 | "Teachable Machine library did not load" | The phone/PC needs internet access. The ESP32 only serves the page. |
 | "Could not load the model" | Check the URL. The model must be uploaded (*Upload my model*), shared, and be an **Image** project. |

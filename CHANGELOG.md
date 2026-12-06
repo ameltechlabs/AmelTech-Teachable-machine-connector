@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0 - WiFi continuity and fast response
+
+**WiFi (new `AmelTMWiFi` module: an event-driven, non-blocking state machine)**
+* **Fast connect:** the access point (BSSID + channel) is remembered in flash and joined directly, skipping the scan.
+* **Several networks:** `addWiFi()` in the sketch (up to 4) plus up to 4 saved from the website or Serial Monitor; the strongest known one is joined. `begin()` without arguments is now allowed.
+* **Smarter recovery:** instant re-join after a drop, then 2 / 4 / 8 / 16 / 30 s back-off, WiFi radio reset on every 4th failure, wrong-password detection (slow retries + hint), reboot only as a last resort (`wifiRestartAfterSec`).
+* **Reasons are decoded** (beacon timeout, network not found, authentication failed ...) and shown in the Serial Monitor and the website.
+* **Keep-alive** packet to the router, **roaming** to a stronger access point of the same network, **adaptive TX power**.
+* **Setup hotspot** (opt-in, password required) and a **WiFi panel** on the website: scan, add, forget, reconnect, statistics.
+* WiFi connects **in parallel** with the camera start-up.
+* Fixed during development: the echo of our own `disconnect()` is now recognised by its reason code, so genuine fast failures are handled immediately instead of after a timeout.
+
+**Response time**
+* **TCP_NODELAY** and TCP keep-alive on every web connection (removes Nagle / delayed-ACK stalls, frees dead sockets).
+* **Radio awake only while the web app is visible** (modem sleep adds about 100 ms per request); background tabs tell the camera (`?h=1`) so they do not keep it awake.
+* Camera: 20 MHz clock (the camera sleeps when idle anyway), 100 ms minimum gap, and the frame that is already waiting is reused in photo bursts (stale frames are dropped only after a pause).
+* Website: **pipelined** photo fetching (the next photo travels while the current one is analysed), 1 s status poll.
+
+**Structure and tests**
+* WiFi logic moved out of the connector into its own module; `AmelTMWeb.cpp` gained `/api/wifi`.
+* `extras/tests/run_tests.sh` runs everything on a PC: compile checks, helper + settings tests, an 18-scenario **WiFi state-machine simulation** (fake clock, radio, scan results and events) and the web scan / WiFi-panel tests.
+* New example: `WiFiRoamingHotspot`.
+
+Compatible with v1.1 sketches (public API unchanged, `begin(ssid, pass)` still works). Not yet tested on real hardware: please report anything unexpected together with the Serial Monitor output.
+
 ## 1.1.0
 
 **Accuracy**

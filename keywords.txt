@@ -31,3 +31,10 @@ webPassword	LITERAL1
 enableOTA	LITERAL1
 cpuMHz	LITERAL1
 txPower	LITERAL1
+addWiFi	KEYWORD2
+wifiKeepAliveSec	LITERAL1
+wifiRoaming	LITERAL1
+wifiLowLatency	LITERAL1
+apFallbackSec	LITERAL1
+apSSID	LITERAL1
+apPassword	LITERAL1
