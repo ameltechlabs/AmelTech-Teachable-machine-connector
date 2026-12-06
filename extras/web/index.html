@@ -50,7 +50,35 @@
         <input type="text" id="tm-url-input" placeholder="https://teachablemachine.withgoogle.com/models/..." autocomplete="off" autocapitalize="off" spellcheck="false">
       </div>
 
+      <div class="input-group">
+        <label for="mode-select">Accuracy</label>
+        <select id="mode-select">
+          <option value="0">Fast · 1 photo</option>
+          <option value="1">Balanced · up to 3 photos (recommended)</option>
+          <option value="2">Accurate · up to 5 photos</option>
+        </select>
+      </div>
+
+      <div class="two-col">
+        <div class="input-group">
+          <label for="minc-input">Uncertain below (%)</label>
+          <input type="number" id="minc-input" min="0" max="100" step="1" inputmode="numeric">
+        </div>
+        <div class="input-group">
+          <label for="auto-select">Auto-scan</label>
+          <select id="auto-select">
+            <option value="0">Off</option>
+            <option value="3">Every 3 s</option>
+            <option value="5">Every 5 s</option>
+            <option value="10">Every 10 s</option>
+            <option value="30">Every 30 s</option>
+            <option value="60">Every 60 s</option>
+          </select>
+        </div>
+      </div>
+
       <button id="save-settings-btn" class="primary-btn small full-width">Save Settings</button>
+      <button id="reset-settings-btn" class="link-btn" type="button">Reset to sketch defaults</button>
       <p id="settings-status" class="status-msg"></p>
     </div>
   </div>
@@ -71,15 +99,24 @@
 
     <div id="preview-container" class="preview-container hidden">
       <div class="image-wrapper">
-        <img id="image-preview" src="" alt="Image being analyzed">
+        <div class="frame">
+          <img id="image-preview" alt="Image being analyzed">
+          <div id="crop-guide" class="crop-guide" title="The model analyses this centre square"></div>
+        </div>
         <button id="remove-img-btn" class="icon-btn remove-btn" title="Remove image">
           <span class="material-symbols-outlined">close</span>
         </button>
         <div id="badge-container" class="badge-container"></div>
       </div>
-      <button id="detect-btn" class="primary-btn secondary full-width">
-        <span class="material-symbols-outlined">search</span> Analyze Image
-      </button>
+      <p class="hint">Dashed square = the area the model analyses. Keep your object inside it.</p>
+      <div class="btn-row">
+        <button id="detect-btn" class="primary-btn secondary">
+          <span class="material-symbols-outlined">search</span> Analyze again
+        </button>
+        <button id="save-photo-btn" class="primary-btn secondary">
+          <span class="material-symbols-outlined">download</span> Save photo
+        </button>
+      </div>
     </div>
 
     <div id="result-container" class="result-container hidden">
@@ -96,6 +133,11 @@
         </div>
       </div>
       <div id="result-content" class="result-body"></div>
+    </div>
+
+    <div id="history-container" class="history hidden">
+      <h2>Recent scans</h2>
+      <ul id="history-list"></ul>
     </div>
   </main>
 
