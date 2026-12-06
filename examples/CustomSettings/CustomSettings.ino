@@ -34,7 +34,7 @@ void setup() {
   // ---- camera (all have good defaults) ----
   tm.config.frameSize = FRAMESIZE_VGA;       // FRAMESIZE_QVGA (cooler) ... FRAMESIZE_SVGA (sharper)
   tm.config.jpegQuality = 12;                // 10 = best quality, higher = smaller/faster
-  tm.config.xclkMHz = 10;                    // 20 = faster camera, a little warmer
+  tm.config.xclkMHz = 20;                    // 20 = fast frames (the camera sleeps when idle), 10 = a little cooler
   tm.config.cameraSleepSec = 60;             // camera powers down after 60 s idle (0 = never)
   tm.config.flashOnCapture = false;          // true = white LED lights during the photo only
   tm.config.brightness = 0;                  // -2 .. 2  (also contrast, saturation, aeLevel)
@@ -43,7 +43,8 @@ void setup() {
 
   // ---- power / WiFi ----
   tm.config.cpuMHz = 160;                    // 80 = coolest, 240 = fastest
-  tm.config.txPower = WIFI_POWER_15dBm;      // WIFI_POWER_19_5dBm for long range
+  tm.config.txPower = WIFI_POWER_15dBm;      // WIFI_POWER_19_5dBm for long range (raised automatically for weak signals)
+  tm.config.wifiLowLatency = true;           // radio awake while the web app is open, sleeps when idle
   // tm.config.disableBrownout = true;       // only if the board resets because of weak power
 
   // Optional fixed IP (otherwise DHCP picks one):
