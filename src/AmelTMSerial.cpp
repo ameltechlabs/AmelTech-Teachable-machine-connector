@@ -78,6 +78,9 @@ void AmelTechTMConnector::processCommand(String cmd) {
   } else if (low == "status") {
     printStatus();
 
+  } else if (low == "wifi" || low.startsWith("wifi ")) {
+    processWifiCommand(cmd);
+
   } else if (low == "reboot" || low == "restart") {
     Serial.println(AMELTM_TAG "Restarting...");
     delay(200);
@@ -94,6 +97,10 @@ void AmelTechTMConnector::processCommand(String cmd) {
     Serial.println(F("  history           last 10 results"));
     Serial.println(F("  config            show all settings"));
     Serial.println(F("  status            WiFi / camera / memory / uptime"));
+    Serial.println(F("  wifi              WiFi details: signal, drops, reasons, known networks"));
+    Serial.println(F("  wifi scan         list nearby networks"));
+    Serial.println(F("  wifi add <name>|<password>   save a network (strongest known one is used)"));
+    Serial.println(F("  wifi forget <name> | wifi forgetall | wifi reconnect"));
     Serial.println(F("  reset             back to the sketch defaults"));
     Serial.println(F("  reboot            restart the ESP32-CAM"));
 
@@ -114,8 +121,7 @@ void AmelTechTMConnector::printSettings() {
 }
 
 void AmelTechTMConnector::printStatus() {
-  Serial.printf(AMELTM_TAG "WiFi %s | RSSI %d dBm | IP %s\n", isConnected() ? "connected" : "DOWN",
-                WiFi.RSSI(), WiFi.localIP().toString().c_str());
+  _wifi.printStatus();
   Serial.printf(AMELTM_TAG "Camera %s | Free heap %lu B | PSRAM %lu B | CPU %u MHz | Uptime %lu s\n",
                 _cam.awake() ? "awake" : "asleep", (unsigned long)ESP.getFreeHeap(),
                 (unsigned long)ESP.getFreePsram(), (unsigned)getCpuFrequencyMhz(), (unsigned long)(millis() / 1000));
@@ -132,5 +138,37 @@ void AmelTechTMConnector::printHistory() {
     const HistEntry &e = _hist[(_histHead + 10 - 1 - i) % 10];
     Serial.printf("  %2u. %-24s %5.1f%%%s   (at %lu s uptime)\n", (unsigned)(i + 1), e.label, e.conf,
                   e.unc ? "  uncertain" : "", (unsigned long)e.sec);
+  }
+}
+
+// wifi | wifi scan | wifi add <ssid>|<password> | wifi forget <ssid> | wifi forgetall | wifi reconnect
+void AmelTechTMConnector::processWifiCommand(const String &cmd) {
+  String rest = cmd.length() > 4 ? cmd.substring(4) : String("");
+  rest.trim();
+  String low = rest;
+  low.toLowerCase();
+
+  if (rest.length() == 0) {
+    _wifi.printStatus();
+  } else if (low == "scan") {
+    Serial.println(AMELTM_TAG "Scanning...");
+    _wifi.requestScan(true);
+  } else if (low == "reconnect") {
+    _wifi.reconnectNow();
+  } else if (low == "forgetall") {
+    _wifi.forgetAll();
+  } else if (low.startsWith("forget ")) {
+    String name = rest.substring(7);
+    name.trim();
+    if (!_wifi.forget(name)) Serial.println(AMELTM_TAG "That network is not saved.");
+  } else if (low.startsWith("add ")) {
+    String arg = rest.substring(4);
+    int bar = arg.indexOf('|');
+    String ssid = bar >= 0 ? arg.substring(0, bar) : arg;
+    String pass = bar >= 0 ? arg.substring(bar + 1) : String("");
+    String err;
+    if (!_wifi.addSaved(ssid, pass, &err)) Serial.printf(AMELTM_TAG "Not saved: %s\n", err.c_str());
+  } else {
+    Serial.println(AMELTM_TAG "Use: wifi | wifi scan | wifi add <name>|<password> | wifi forget <name> | wifi forgetall | wifi reconnect");
   }
 }

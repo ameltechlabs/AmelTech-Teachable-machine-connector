@@ -115,11 +115,16 @@ camera_fb_t *AmelTMCamera::grab() {
 
   int discard = 0;
   if (!justPoweredUp) {
-    uint32_t gap = millis() - _lastUse;
-    if (gap < _cfg->minCaptureGapMs) delay(_cfg->minCaptureGapMs - gap);
-    // With a single buffer the driver may still hold a frame from before the camera went idle.
-    // Discard it so the picture is always NEW; after a long pause drop one more so auto exposure settles.
-    discard = (millis() - _lastUse > 3000) ? 2 : 1;
+    uint32_t idle = millis() - _lastUse;
+    if (idle < _cfg->minCaptureGapMs) {
+      delay(_cfg->minCaptureGapMs - idle);
+      idle = millis() - _lastUse;
+    }
+    // With ONE buffer the driver captures a frame right after every release and then waits. So in a
+    // burst of photos the next frame is already there and is fresh (taken after the previous photo):
+    // return it at once = very fast. Only after a pause is that waiting frame old, so drop it first
+    // (and one more after a long pause so auto-exposure has settled).
+    discard = idle > 3000 ? 2 : (idle > 800 ? 1 : 0);
   }
 
   if (_cfg->flashOnCapture) digitalWrite(FLASH_LED_PIN, HIGH);

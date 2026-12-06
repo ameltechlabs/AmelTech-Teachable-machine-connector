@@ -1,6 +1,7 @@
 #include "AmelTechTMConnector.h"
 #include "AmelTMUtil.h"
 #include "AmelTechTMWebUI.h"
+#include <lwip/sockets.h>
 
 // ======================================================================
 //  Helpers
@@ -26,6 +27,25 @@ static int readBody(httpd_req_t *r, char *buf, size_t cap) {
 
 static void noStore(httpd_req_t *r) { httpd_resp_set_hdr(r, "Cache-Control", "no-store"); }
 
+// "The web app is being used right now": keeps the WiFi radio awake (fast) instead of modem-sleeping.
+static void touch(volatile uint32_t &v) {
+  uint32_t n = millis();
+  v = n ? n : 1;
+}
+
+// Called for every new browser connection.
+//  TCP_NODELAY: small replies leave at once (no Nagle / delayed-ACK stall of up to ~200 ms)
+//  keep-alive : a browser that vanished (closed laptop, left WiFi) frees its socket within ~25 s
+static esp_err_t onSocketOpen(httpd_handle_t, int fd) {
+  int one = 1, idle = 10, intvl = 5, cnt = 3;
+  setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+  setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof(intvl));
+  setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof(cnt));
+  return ESP_OK;
+}
+
 // ======================================================================
 //  Server (ESP-IDF esp_http_server: ONE task, 4 sockets, stale connections purged)
 // ======================================================================
@@ -42,7 +62,8 @@ bool AmelTechTMConnector::startServer() {
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.server_port = config.httpPort;
   cfg.max_open_sockets = 4;        // never exhausts lwIP sockets (WiFi + mDNS + OTA need some)
-  cfg.max_uri_handlers = 12;
+  cfg.max_uri_handlers = 14;
+  cfg.open_fn = onSocketOpen;
   cfg.lru_purge_enable = true;     // stale / half-open connections are dropped automatically
   cfg.recv_wait_timeout = 5;
   cfg.send_wait_timeout = 5;
@@ -61,6 +82,8 @@ bool AmelTechTMConnector::startServer() {
   addRoute("/api/state", HTTP_GET, hState);
   addRoute("/api/config", HTTP_POST, hConfig);
   addRoute("/api/result", HTTP_POST, hResult);
+  addRoute("/api/wifi", HTTP_GET, hWifiGet);
+  addRoute("/api/wifi", HTTP_POST, hWifiPost);
   return true;
 }
 
@@ -116,6 +139,7 @@ esp_err_t AmelTechTMConnector::hCapture(httpd_req_t *r) {
   if (!guard(r)) return ESP_OK;
   AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
   uint32_t t0 = millis();
+  touch(me->_lastActiveMs);
   bool wasAsleep = !me->_cam.awake();
   camera_fb_t *fb = me->_cam.grab();
   if (!fb) {
@@ -143,6 +167,11 @@ esp_err_t AmelTechTMConnector::hState(httpd_req_t *r) {
   AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
   uint32_t now = millis();
   me->_lastPollMs = now ? now : 1;
+  bool hiddenTab = false;                              // a background tab must not keep the radio awake
+  char q[24], hv[4];
+  if (httpd_req_get_url_query_str(r, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "h", hv, sizeof(hv)) == ESP_OK)
+    hiddenTab = (hv[0] == '1');
+  if (!hiddenTab) touch(me->_lastActiveMs);
 
   uint32_t p = me->_pendingMs;
   int run = (p != 0 && (now - p) < 30000UL) ? 1 : 0;   // "image" typed in the last 30 s
@@ -170,6 +199,7 @@ esp_err_t AmelTechTMConnector::hState(httpd_req_t *r) {
 esp_err_t AmelTechTMConnector::hConfig(httpd_req_t *r) {
   if (!guard(r)) return ESP_OK;
   AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
+  touch(me->_lastActiveMs);
   char body[768];
   if (readBody(r, body, sizeof(body)) < 0) {
     httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "bad request");
@@ -195,6 +225,7 @@ esp_err_t AmelTechTMConnector::hConfig(httpd_req_t *r) {
 esp_err_t AmelTechTMConnector::hResult(httpd_req_t *r) {
   if (!guard(r)) return ESP_OK;
   AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
+  touch(me->_lastActiveMs);
   char body[640];
   if (readBody(r, body, sizeof(body)) < 0) {
     httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "bad request");
@@ -207,4 +238,55 @@ esp_err_t AmelTechTMConnector::hResult(httpd_req_t *r) {
   me->_lastRunMs = millis();       // auto-scan counts from the END of a scan: scans never pile up
   httpd_resp_set_type(r, "text/plain");
   return httpd_resp_send(r, "ok", 2);
+}
+
+// ======================================================================
+//  /api/wifi  GET = status, saved networks, last scan      POST = scan / add / forget / connect
+// ======================================================================
+esp_err_t AmelTechTMConnector::hWifiGet(httpd_req_t *r) {
+  if (!guard(r)) return ESP_OK;
+  AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
+  touch(me->_lastActiveMs);
+  String j = me->_wifi.statusJson();
+  httpd_resp_set_type(r, "application/json");
+  noStore(r);
+  return httpd_resp_send(r, j.c_str(), HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t AmelTechTMConnector::hWifiPost(httpd_req_t *r) {
+  if (!guard(r)) return ESP_OK;
+  AmelTechTMConnector *me = (AmelTechTMConnector *)r->user_ctx;
+  touch(me->_lastActiveMs);
+  char body[512];
+  if (readBody(r, body, sizeof(body)) < 0) {
+    httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "bad request");
+    return ESP_FAIL;
+  }
+  String v, err;
+  bool ok = true;
+  if (amtm::formGet(body, "scan", v) && v == "1") {
+    me->_wifi.requestScan();
+  } else if (amtm::formGet(body, "add", v) && v == "1") {
+    String ssid, pass;
+    amtm::formGet(body, "ssid", ssid);
+    amtm::formGet(body, "pass", pass);
+    ok = me->_wifi.addSaved(ssid, pass, &err);
+  } else if (amtm::formGet(body, "forget", v)) {
+    ok = me->_wifi.forget(v);
+    if (!ok) err = "That network is not saved";
+  } else if (amtm::formGet(body, "forgetall", v) && v == "1") {
+    me->_wifi.forgetAll();
+  } else if (amtm::formGet(body, "connect", v) && v == "1") {
+    me->_wifi.reconnectNow();
+  } else {
+    ok = false;
+    err = "Nothing to do";
+  }
+  char esc[160];
+  amtm::jsonEscape(err.c_str(), esc, sizeof(esc));
+  char out[240];
+  snprintf(out, sizeof(out), "{\"ok\":%s,\"err\":\"%s\"}", ok ? "true" : "false", esc);
+  httpd_resp_set_type(r, "application/json");
+  noStore(r);
+  return httpd_resp_send(r, out, HTTPD_RESP_USE_STRLEN);
 }
